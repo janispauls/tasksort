@@ -36,7 +36,7 @@ all() ->
         test_liveness,
         test_submitting_job,
         test_malformed_json,
-        test_malformed_json,
+        test_processing_error,
         test_bash_request
     ].
 
@@ -74,7 +74,6 @@ test_bash_request(Config) ->
         []
     ),
     Expected = read_sample("example1_bash", Config),
-    ct:pal("Body: ~p~nExpected: ~p~n", [list_to_binary(Body), Expected]),
     Expected = list_to_binary(Body).
 
 test_malformed_json(_Config) ->
