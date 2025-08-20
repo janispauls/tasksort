@@ -18,11 +18,11 @@ init(Req, State) ->
         State
     ]),
     case decode_job(Body) of
-        {ok, Data} ->
-            case crafting:sort_tasks(Data) of
+        {ok, #{~"tasks" := Tasks}} ->
+            case crafting:sort_tasks(Tasks) of
                 {ok, Result} ->
-                    ?LOG(debug, "decoded job: ~p", [Result]),
-                    return_success_response(Req1, Result, State);
+                    ?LOG(info, "tasks sorted successfully"),
+                    return_success_response(Req1, #{~"tasks" => Result}, State);
                 {error, Reason} ->
                     handle_data_error(
                         Req1,
@@ -43,6 +43,7 @@ init(Req, State) ->
                 State
             );
         {error, R} ->
+            ?LOG(error, "error decoding job: ~p", [R]),
             handle_client_error(
                 Req1,
                 #{
@@ -62,8 +63,8 @@ return_success_response(Req, Result, #{response_format := json} = State) ->
         Req
     ),
     {ok, Req1, State};
-return_success_response(Req, Result, #{response_format := bash} = State) ->
-    Bash = crafting:render_bash(Result),
+return_success_response(Req, #{~"tasks" := Tasks}, #{response_format := bash} = State) ->
+    Bash = crafting:render_bash(Tasks),
     Req1 = cowboy_req:reply(
         200,
         #{~"content-type" => ~"text/plain"},

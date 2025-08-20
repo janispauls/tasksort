@@ -2,13 +2,15 @@
 
 -export([sort_tasks/1, render_bash/1]).
 
+-export_type([name/0, command/0, task/0, sorted_task/0, tasks/0, sorted_tasks/0]).
+
 -type name() :: binary().
 -type command() :: binary().
 
 -type task() :: #{
     name := name(),
     command := command(),
-    requires := [name()]
+    requires => [name()]
 }.
 
 -type sorted_task() :: #{
@@ -16,16 +18,12 @@
     command := command()
 }.
 
--type job() :: #{
-    tasks := [task()]
-}.
+-type tasks() :: [task()].
 
--type sorted_job() :: #{
-    tasks := [sorted_task()]
-}.
+-type sorted_tasks() :: [sorted_task()].
 
--spec sort_tasks(job()) -> {ok, sorted_job()} | {error, atom()} | {error, [term()]}.
-sort_tasks(#{~"tasks" := Tasks}) when is_list(Tasks) ->
+-spec sort_tasks(tasks()) -> {ok, sorted_tasks()} | {error, atom()} | {error, [term()]}.
+sort_tasks(Tasks) when is_list(Tasks) ->
     case validate_tasks(Tasks) of
         ok ->
             run_topological_sort(Tasks);
@@ -35,7 +33,8 @@ sort_tasks(#{~"tasks" := Tasks}) when is_list(Tasks) ->
 sort_tasks(_) ->
     {error, malformed_job}.
 
-render_bash(#{~"tasks" := Tasks}) when is_list(Tasks) ->
+-spec render_bash(sorted_tasks()) -> iolist().
+render_bash(Tasks) when is_list(Tasks) ->
     [
         ~"#!/usr/bin/env bash\n",
         [[maps:get(~"command", T), "\n"] || T <- Tasks]
@@ -91,13 +90,14 @@ run_topological_sort(Tasks) ->
 
     case digraph_utils:topsort(G) of
         false ->
+            %% Clean up the graph
             digraph:delete(G),
             {error, cyclic_dependency};
         Sorted ->
             SortedTasks = [maps:remove(~"requires", maps:get(V, TaskMap)) || V <- Sorted],
             %% Clean up the graph
             digraph:delete(G),
-            {ok, #{~"tasks" => SortedTasks}}
+            {ok, SortedTasks}
     end.
 
 %% Test cases
@@ -105,109 +105,92 @@ run_topological_sort(Tasks) ->
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
 sort_tasks_test() ->
-    Job = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'",
-                ~"requires" => [~"task2"]
-            },
-            #{
-                ~"name" => ~"task2",
-                ~"command" => ~"echo 'Task 2'"
-            }
-        ]
-    },
-    Expected = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task2",
-                ~"command" => ~"echo 'Task 2'"
-            },
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'"
-            }
-        ]
-    },
-    {ok, Sorted} = sort_tasks(Job),
+    Tasks =
+        two_valid_tasks(),
+    Expected = [
+        #{
+            ~"name" => ~"task2",
+            ~"command" => ~"echo 'Task 2'"
+        },
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1'"
+        }
+    ],
+    {ok, Sorted} = sort_tasks(Tasks),
     ?assertEqual(Expected, Sorted).
 
 duplicate_tasks_test() ->
-    Job = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'"
-            },
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1 again'"
-            }
-        ]
-    },
+    Tasks = [
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1'"
+        },
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1 again'"
+        }
+    ],
     ?assertEqual(
         {error, [{duplicate_task, ~"task1"}]},
-        sort_tasks(Job)
+        sort_tasks(Tasks)
     ).
 
 cyclic_dependency_test() ->
-    Job = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'",
-                ~"requires" => [~"task2"]
-            },
-            #{
-                ~"name" => ~"task2",
-                ~"command" => ~"echo 'Task 2'",
-                ~"requires" => [~"task1"]
-            }
-        ]
-    },
+    Tasks = [
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1'",
+            ~"requires" => [~"task2"]
+        },
+        #{
+            ~"name" => ~"task2",
+            ~"command" => ~"echo 'Task 2'",
+            ~"requires" => [~"task1"]
+        }
+    ],
     ?assertEqual(
         {error, cyclic_dependency},
-        sort_tasks(Job)
+        sort_tasks(Tasks)
     ).
 
 missing_requrement_test() ->
-    Job = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'",
-                ~"requires" => [~"task2"]
-            }
-        ]
-    },
+    Tasks = [
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1'",
+            ~"requires" => [~"task2"]
+        }
+    ],
     ?assertEqual(
         {error, [{missing_required_task, ~"task2"}]},
-        sort_tasks(Job)
+        sort_tasks(Tasks)
     ).
 
 render_bash_test() ->
-    Job = #{
-        ~"tasks" => [
-            #{
-                ~"name" => ~"task1",
-                ~"command" => ~"echo 'Task 1'",
-                ~"requires" => [~"task2"]
-            },
-            #{
-                ~"name" => ~"task2",
-                ~"command" => ~"echo 'Task 2'"
-            }
-        ]
-    },
+    Tasks = two_valid_tasks(),
     Expected = [
         "#!/usr/bin/env bash\n",
         "echo 'Task 2'\n",
         "echo 'Task 1'\n"
     ],
-    {ok, Sorted} = sort_tasks(Job),
+    {ok, Sorted} = sort_tasks(Tasks),
     Result = iolist_to_binary(render_bash(Sorted)),
     ExpectedBin = iolist_to_binary(Expected),
     ?assertEqual(ExpectedBin, Result).
+
+%% Test helpers
+two_valid_tasks() ->
+    [
+        #{
+            ~"name" => ~"task1",
+            ~"command" => ~"echo 'Task 1'",
+            ~"requires" => [~"task2"]
+        },
+        #{
+            ~"name" => ~"task2",
+            ~"command" => ~"echo 'Task 2'"
+        }
+    ].
 
 -endif.
