@@ -94,7 +94,9 @@ handle_client_error(Req, Response, State) ->
     {ok, Req1, State}.
 
 format_errors(Es) when is_list(Es) ->
-    [format_error(E) || E <- Es].
+    [format_error(E) || E <- Es];
+format_errors(E) ->
+    format_error(E).
 
 format_error({duplicate_task, Name}) ->
     #{
