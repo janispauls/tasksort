@@ -34,6 +34,7 @@ missing
 ----
 For production use I would:
 
+    * add more precise specs to all public functions.
     * add exact dependency cycle detected in error message.
     * implement input size checks, metrics and proper access logs.
 
