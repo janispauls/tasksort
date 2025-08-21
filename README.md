@@ -16,7 +16,7 @@ running
 
 experiencing
 ----
-After `running` you can example payload:
+After `running` you can send example payload:
 
     ./scripts/run_examples.sh
 
