@@ -5,7 +5,7 @@
       "command": "touch /tmp/file1",
       "requires": ["task-2"]
     },
-    { "name": "taks-2",
+    { "name": "task-2",
       "command": "rm -rf / tmp/file1",
       "requires": ["task-1"]
     }

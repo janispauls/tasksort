@@ -108,10 +108,10 @@ format_error({missing_required_task, Name}) ->
         type => ~"missing_required_task",
         name => Name
     };
-format_error(Other) ->
+format_error(cyclic_dependency) ->
     #{
-        type => ~"unknown_error",
-        message => io_lib:format("Unknown error: ~p", [Other])
+        type => ~"cyclic_dependency",
+        message => ~"Cyclic dependency detected"
     }.
 
 validate_json_structure(#{~"tasks" := Ts} = Job) when is_map(Job) ->

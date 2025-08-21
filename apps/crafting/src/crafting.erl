@@ -77,6 +77,8 @@ run_topological_sort(Tasks) ->
     %% Creating map for quick access by task name
     TaskMap = #{maps:get(~"name", T) => T || T <- Tasks},
 
+    %% Note: It's possible to do this in single pass, but for clarity
+
     %% Add vertices for each defined task.
     _ = [digraph:add_vertex(G, maps:get(~"name", T)) || T <- maps:values(TaskMap)],
 

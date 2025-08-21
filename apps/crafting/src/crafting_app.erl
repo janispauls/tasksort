@@ -4,7 +4,12 @@
 
 -export([start/2, stop/1]).
 
+-include_lib("kernel/include/logger.hrl").
+
 start(_StartType, _StartArgs) ->
+    {ok, Port} = application:get_env(crafting, port),
+    ?LOG(info, "Crafting application starting on port ~p", [Port]),
+
     Dispatch = cowboy_router:compile([
         {'_', [
             {"/jobs", crafting_job_handler, #{response_format => json}},
@@ -14,7 +19,7 @@ start(_StartType, _StartArgs) ->
 
     {ok, _} = cowboy:start_clear(
         crafting_http_listener,
-        [{port, 8080}],
+        [{port, Port}],
         #{env => #{dispatch => Dispatch}}
     ),
 

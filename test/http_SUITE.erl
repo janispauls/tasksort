@@ -10,7 +10,8 @@ suite() ->
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(inets),
     {ok, _} = application:ensure_all_started(crafting),
-    Config.
+    {ok, Port} = application:get_env(crafting, port),
+    [{port, Port} | Config].
 
 end_per_suite(_Config) ->
     ok = application:stop(crafting),
@@ -40,15 +41,17 @@ all() ->
         test_bash_request
     ].
 
-test_liveness(_Config) ->
-    {ok, {{_, 404, _}, _, _}} = httpc:request("http://localhost:8080/"),
+test_liveness(Config) ->
+    %% just testing the server starts ok
+    Port = proplists:get_value(port, Config),
+    {ok, {{_, 404, _}, _, _}} = httpc:request(["http://localhost:", integer_to_list(Port), "/"]),
     ok.
 
 test_submitting_job(Config) ->
     {ok, {{_, 200, _}, _, Body}} = httpc:request(
         post,
         {
-            "http://localhost:8080/jobs",
+            jobs_url(Config),
             [],
             "application/json",
             read_sample("example1.json", Config)
@@ -65,7 +68,7 @@ test_bash_request(Config) ->
     {ok, {{_, 200, _}, _, Body}} = httpc:request(
         post,
         {
-            "http://localhost:8080/jobs/bash",
+            [jobs_url(Config), "/bash"],
             [],
             "application/json",
             read_sample("example1.json", Config)
@@ -76,11 +79,11 @@ test_bash_request(Config) ->
     Expected = read_sample("example1_bash", Config),
     Expected = list_to_binary(Body).
 
-test_malformed_json(_Config) ->
+test_malformed_json(Config) ->
     {ok, {{_, 400, _}, _, Body}} = httpc:request(
         post,
         {
-            "http://localhost:8080/jobs",
+            jobs_url(Config),
             [],
             "application/json",
             ~"not a json"
@@ -91,14 +94,14 @@ test_malformed_json(_Config) ->
     Result = decode_body(Body),
     #{~"error" := ~"malformed_json"} = Result.
 
-test_processing_error(_Config) ->
+test_processing_error(Config) ->
     {ok, {{_, 422, _}, _, Body}} = httpc:request(
         post,
         {
-            "http://localhost:8080/jobs",
+            jobs_url(Config),
             [],
             "application/json",
-            read_sample("circular_dependency.json", _Config)
+            read_sample("cyclic_dependency.json", Config)
         },
         [],
         []
@@ -107,6 +110,10 @@ test_processing_error(_Config) ->
     #{~"error" := ~"processing_job_failed"} = Result.
 
 %% helper functions
+jobs_url(Config) ->
+    Port = proplists:get_value(port, Config),
+    ["http://localhost:", integer_to_list(Port) ++ "/jobs"].
+
 decode_body(Body) when is_list(Body) ->
     %% decode_body/1 expects a binary, but cowboy_req:read_body/1 returns a list
     json:decode(list_to_binary(Body)).
